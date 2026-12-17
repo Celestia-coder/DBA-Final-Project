@@ -1,4 +1,4 @@
-SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;  
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci; 
 
 USE brewlevard;
 
@@ -87,6 +87,7 @@ BEGIN
 
     SELECT v_batch_id AS batch_id,
            p_item_id  AS item_id,
+           (SELECT item_name FROM inventory_item WHERE item_id = p_item_id) AS item_name,
            p_quantity AS quantity_added,
            (SELECT quantity FROM inventory_item WHERE item_id = p_item_id) AS new_item_quantity;
 END //
@@ -217,10 +218,11 @@ BEGIN
     COMMIT;
 
     -- Show what this call did (one row per batch affected).
-    SELECT t.transaction_id, t.batch_id, b.expiration_date,
+    SELECT t.transaction_id, i.item_name, t.batch_id, b.expiration_date,
            t.quantity AS deducted, t.reason
     FROM stock_transaction t
     JOIN stock_batch b ON b.batch_id = t.batch_id
+    JOIN inventory_item i ON i.item_id = t.item_id
     WHERE t.item_id = p_item_id
       AND t.transaction_id >= v_first_txn
       AND t.transaction_type = 'STOCK_OUT'

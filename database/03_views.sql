@@ -1,4 +1,4 @@
-SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;  -- same collation as the database, so views and procedures match
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci; 
 -- =====================================================================
 -- This script creates the reporting and analytical views for Brewlevard:
 --   1. v_current_stock     : Inventory monitoring across all items
