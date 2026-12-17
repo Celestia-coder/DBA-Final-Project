@@ -30,7 +30,8 @@ CREATE TABLE unit (
 
 -- ---------------------------------------------------------------------
 -- 3. INVENTORY_ITEM: every ingredient and supply
---    quantity = summary of the item's batches, updated only by
+--    quantity = summary of the item's batches (whole numbers of g / ml / pcs),
+--    updated only by
 --    sp_stock_in and sp_stock_out.
 -- ---------------------------------------------------------------------
 CREATE TABLE inventory_item (
@@ -39,9 +40,9 @@ CREATE TABLE inventory_item (
     unit_id             INT UNSIGNED                    NOT NULL,
     item_name           VARCHAR(100)                    NOT NULL,
     description         VARCHAR(255)                    NULL,
-    quantity            DECIMAL(10,3)                   NOT NULL DEFAULT 0,
+    quantity            INT                             NOT NULL DEFAULT 0,
     status              ENUM('ACTIVE','DISCONTINUED')   NOT NULL DEFAULT 'ACTIVE',
-    minimum_stock_level DECIMAL(10,3)                   NOT NULL DEFAULT 0,
+    minimum_stock_level INT                             NOT NULL DEFAULT 0,
     PRIMARY KEY (item_id),
     CONSTRAINT uq_item_name UNIQUE (item_name),
     CONSTRAINT fk_item_category FOREIGN KEY (category_id)
@@ -58,8 +59,8 @@ CREATE TABLE inventory_item (
 CREATE TABLE stock_batch (
     batch_id           INT UNSIGNED  NOT NULL AUTO_INCREMENT,
     item_id            INT UNSIGNED  NOT NULL,
-    quantity_received  DECIMAL(10,3) NOT NULL,
-    quantity_remaining DECIMAL(10,3) NOT NULL,
+    quantity_received  INT           NOT NULL,
+    quantity_remaining INT           NOT NULL,
     date_received      DATE          NOT NULL,
     expiration_date    DATE          NULL,
     PRIMARY KEY (batch_id),
@@ -85,7 +86,7 @@ CREATE TABLE stock_transaction (
     item_id          INT UNSIGNED                                                   NOT NULL,
     batch_id         INT UNSIGNED                                                   NOT NULL,
     transaction_type ENUM('STOCK_IN','STOCK_OUT')                                   NOT NULL,
-    quantity         DECIMAL(10,3)                                                  NOT NULL,
+    quantity         INT                                                            NOT NULL,
     reason           ENUM('USED','DAMAGED','EXPIRED','PURCHASE','CORRECTION')       NOT NULL,
     transaction_date DATETIME                                                       NOT NULL DEFAULT CURRENT_TIMESTAMP,
     remarks          VARCHAR(255)                                                   NULL,
@@ -124,7 +125,7 @@ CREATE TABLE recipe_ingredient (
     recipe_id         INT UNSIGNED  NOT NULL AUTO_INCREMENT,
     product_id        INT UNSIGNED  NOT NULL,
     item_id           INT UNSIGNED  NOT NULL,
-    quantity_required DECIMAL(10,3) NOT NULL,
+    quantity_required INT           NOT NULL,
     PRIMARY KEY (recipe_id),
     CONSTRAINT uq_recipe_product_item UNIQUE (product_id, item_id),
     CONSTRAINT fk_recipe_product FOREIGN KEY (product_id)
