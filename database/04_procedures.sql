@@ -1,15 +1,4 @@
--- =====================================================================
--- Brewlevard - 04_procedures.sql   (Member 4)
--- Run AFTER 01_schema.sql, 02_data.sql, 03_views.sql.
--- Run in MySQL Workbench as a whole script (it sets its own DELIMITER).
---
---   sp_stock_in  : new batch + STOCK_IN transaction + item quantity (+)
---   sp_stock_out : FEFO deduction across batches, one STOCK_OUT row per
---                  batch affected, NULL expiration last, expired batches
---                  skipped for reason USED, rejects if stock is short.
---   Both reject DISCONTINUED (and unknown) items.
---   Each procedure is ONE transaction: any error rolls everything back.
--- =====================================================================
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;  
 
 USE brewlevard;
 
@@ -25,7 +14,7 @@ DELIMITER //
 -- ---------------------------------------------------------------------
 CREATE PROCEDURE sp_stock_in(
     IN p_item_id         INT UNSIGNED,
-    IN p_quantity        DECIMAL(10,3),
+    IN p_quantity        INT,
     IN p_expiration_date DATE,
     IN p_reason          VARCHAR(20),
     IN p_remarks         VARCHAR(255)
@@ -111,17 +100,17 @@ END //
 -- ---------------------------------------------------------------------
 CREATE PROCEDURE sp_stock_out(
     IN p_item_id  INT UNSIGNED,
-    IN p_quantity DECIMAL(10,3),
+    IN p_quantity INT,
     IN p_reason   VARCHAR(20),
     IN p_remarks  VARCHAR(255)
 )
 BEGIN
     DECLARE v_status    VARCHAR(20)  DEFAULT NULL;
-    DECLARE v_available DECIMAL(10,3) DEFAULT 0;
-    DECLARE v_needed    DECIMAL(10,3);
-    DECLARE v_take      DECIMAL(10,3);
+    DECLARE v_available INT          DEFAULT 0;
+    DECLARE v_needed    INT;
+    DECLARE v_take      INT;
     DECLARE v_batch_id  INT UNSIGNED;
-    DECLARE v_batch_rem DECIMAL(10,3);
+    DECLARE v_batch_rem INT;
     DECLARE v_first_txn INT UNSIGNED DEFAULT NULL;
     DECLARE v_done      TINYINT DEFAULT 0;
 

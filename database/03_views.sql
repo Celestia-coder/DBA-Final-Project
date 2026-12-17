@@ -1,8 +1,5 @@
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;  -- same collation as the database, so views and procedures match
 -- =====================================================================
--- Brewlevard - 03_views.sql   (Member 3)
--- Run AFTER 01_schema.sql and 02_data.sql.
--- Run in MySQL Workbench as a whole script (or File > Open SQL Script).
---
 -- This script creates the reporting and analytical views for Brewlevard:
 --   1. v_current_stock     : Inventory monitoring across all items
 --   2. v_low_stock         : Reorder alert (items at or below minimum)
@@ -21,6 +18,7 @@ USE brewlevard;
 -- 1. v_current_stock: Inventory Monitoring
 --    Displays current stock levels for every ingredient and supply,
 --    categorized with units of measure, minimum stock, and stock status.
+--    Quantities are stored in g / ml / pcs; quantity_display shows kg / L.
 --    Used in 05_demo_script.sql Step 3 to verify item total.
 -- ---------------------------------------------------------------------
 DROP VIEW IF EXISTS v_current_stock;
@@ -32,6 +30,17 @@ SELECT
     i.quantity,
     u.abbreviation AS unit,
     u.unit_name,
+    -- Friendly reading: g -> kg and ml -> L once the amount reaches 1000
+    -- (e.g. 5300 g shows as '5.3 kg', 15000 ml as '15 L'); pcs stay as-is.
+    CONCAT(
+        CASE WHEN u.abbreviation IN ('g', 'ml') AND i.quantity >= 1000
+             THEN TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM CAST(ROUND(i.quantity / 1000, 3) AS CHAR)))
+             ELSE CAST(i.quantity AS CHAR) END,
+        ' ',
+        CASE WHEN u.abbreviation = 'g'  AND i.quantity >= 1000 THEN 'kg'
+             WHEN u.abbreviation = 'ml' AND i.quantity >= 1000 THEN 'L'
+             ELSE u.abbreviation END
+    ) AS quantity_display,
     i.minimum_stock_level,
     i.status,
     CASE
@@ -61,7 +70,7 @@ SELECT
     i.quantity,
     u.abbreviation AS unit,
     i.minimum_stock_level,
-    ROUND(i.minimum_stock_level - i.quantity, 3) AS deficit,
+    i.minimum_stock_level - i.quantity AS deficit,
     CASE
         WHEN i.quantity = 0 THEN 'OUT OF STOCK'
         ELSE 'LOW STOCK'
@@ -186,8 +195,8 @@ SELECT
     i.quantity AS current_quantity,
     u.abbreviation AS unit,
     i.minimum_stock_level,
-    ROUND(i.minimum_stock_level - i.quantity, 3) AS shortage,
-    ROUND(GREATEST(i.minimum_stock_level * 2 - i.quantity, i.minimum_stock_level), 3) AS suggested_reorder_qty,
+    i.minimum_stock_level - i.quantity AS shortage,
+    GREATEST(i.minimum_stock_level * 2 - i.quantity, i.minimum_stock_level) AS suggested_reorder_qty,
     CASE
         WHEN i.quantity = 0 THEN 'CRITICAL (OUT OF STOCK)'
         WHEN i.quantity < i.minimum_stock_level THEN 'HIGH (BELOW MINIMUM)'
