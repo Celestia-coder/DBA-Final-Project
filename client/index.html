@@ -1,12 +1,60 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Brewlevard Inventory</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Brewlevard · Coffee Shop Inventory</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- SVG sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="bean" viewBox="0 0 24 24">
+      <ellipse cx="12" cy="12" rx="6.5" ry="10" transform="rotate(35 12 12)" fill="currentColor"/>
+      <path d="M8.5 19c5-3.5 7-8.5 7.5-14" stroke="#f6efe6" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    </symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#/dashboard" aria-label="Brewlevard home">
+        <svg class="brand-bean"><use href="#bean"/></svg>
+        <span>Brewlevard</span>
+      </a>
+      <nav id="nav" aria-label="Main">
+        <a href="#/dashboard" data-route="dashboard">Dashboard</a>
+        <a href="#/inventory" data-route="inventory">Inventory</a>
+        <a href="#/movements" data-route="movements">Stock Movement</a>
+        <a href="#/batches" data-route="batches">Batches &amp; Expiry</a>
+        <a href="#/restock" data-route="restock">Restock</a>
+        <a href="#/menu" data-route="menu">Menu</a>
+      </nav>
+      <button class="btn btn-primary btn-sm topbar-cta" data-action="add-item">+ New Item</button>
+    </div>
+  </header>
+
+  <main id="app" class="container"></main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <div class="brand brand-footer"><svg class="brand-bean"><use href="#bean"/></svg><span>Brewlevard</span></div>
+        <p>A Coffee Shop Inventory Management System<br />COMP 018 · Database Administration · BSCS 4-2</p>
+      </div>
+      <div class="footer-right">
+        <button class="btn btn-ghost btn-sm" data-action="reset-demo">Reset demo data</button>
+        <p class="tiny">Demo data is stored in your browser (localStorage).</p>
+      </div>
+    </div>
+  </footer>
+
+  <dialog id="modal"></dialog>
+  <div id="toasts" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
 </html>
