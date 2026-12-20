@@ -1,56 +1,108 @@
 USE brewlevard;
 
--- 1. CREATE (new item): minimum stock 5,000 ml (5 L), same category as the milk
+-- ---------- 1. CREATE (new item): Soy Milk, minimum 5,000 ml (5 L) ----------
 INSERT INTO inventory_item (category_id, unit_id, item_name, description, minimum_stock_level)
-VALUES ((SELECT category_id FROM (SELECT category_id FROM inventory_item
-                                  WHERE item_name LIKE '%Milk%' LIMIT 1) c),
+VALUES ((SELECT category_id FROM category WHERE category_name = 'Dairy'),
         (SELECT unit_id FROM unit WHERE abbreviation = 'ml'),
         'Soy Milk', 'Dairy-free soy milk', 5000);
-SET @soy = LAST_INSERT_ID();
+ 
+SELECT item_id, item_name, category_name, quantity_display, minimum_stock_level, status, stock_status
+FROM v_current_stock WHERE item_name = 'Soy Milk';
 
--- 2. STOCK IN: two deliveries with different expiry dates (batch A is earlier)
-CALL sp_stock_in(@soy, 5000,  DATE_ADD(CURDATE(), INTERVAL 3  DAY), 'PURCHASE', 'Delivery A - 5,000 ml (5 L), expires in 3 days');
-CALL sp_stock_in(@soy, 10000, DATE_ADD(CURDATE(), INTERVAL 10 DAY), 'PURCHASE', 'Delivery B - 10,000 ml (10 L), expires in 10 days');
+-- ---------- 2. CREATE (stock in): two deliveries, different expiry dates ----------
+-- DELIVERY 1 
+CALL sp_stock_in((SELECT item_id FROM inventory_item WHERE item_name = 'Soy Milk'), 5000,
+                 DATE_ADD(CURDATE(), INTERVAL 3 DAY), 'PURCHASE', 'Delivery A - 5 L, expires in 3 days');
+-- DELIVERY 2
+CALL sp_stock_in((SELECT item_id FROM inventory_item WHERE item_name = 'Soy Milk'), 10000,
+                 DATE_ADD(CURDATE(), INTERVAL 10 DAY), 'PURCHASE', 'Delivery B - 10 L, expires in 10 days');
 
--- 3. READ: item total (15,000 ml = 15 L) = sum of its batches (5,000 + 10,000)
-SELECT * FROM v_current_stock WHERE item_name = 'Soy Milk';
-SELECT batch_id, quantity_received, quantity_remaining, expiration_date
-FROM stock_batch WHERE item_id = @soy ORDER BY batch_id;
+-- Batches: one row per delivery (shows each batch's quantity and expiry)
+SELECT i.item_name, b.batch_id, b.quantity_received, b.quantity_remaining, b.date_received, b.expiration_date
+FROM stock_batch b JOIN inventory_item i ON i.item_id = b.item_id
+WHERE i.item_name = 'Soy Milk' ORDER BY b.batch_id;
 
--- 4. STOCK OUT with FEFO: 7,000 ml > batch A (5,000), so 5,000 from A, then 2,000 from B
-CALL sp_stock_out(@soy, 7000, 'USED', 'Morning rush');
-SELECT batch_id, quantity_remaining FROM stock_batch WHERE item_id = @soy;   -- A = 0, B = 8000
+-- Item total: the sum of all its batches (5,000 + 10,000 = 15,000 ml = 15 L)
+SELECT item_name, quantity, quantity_display, stock_status FROM v_current_stock WHERE item_name = 'Soy Milk';
 
--- 5. MOVEMENT HISTORY: 2 STOCK_IN rows + 2 STOCK_OUT rows (one per batch)
-SELECT * FROM v_stock_history WHERE item_name = 'Soy Milk';
+-- ---------- 3. READ ----------
+-- 3a. available coffee beans
+SELECT item_name, quantity, quantity_display, minimum_stock_level, stock_status
+FROM v_current_stock WHERE category_name = 'Coffee Beans';
 
--- 6. UPDATE (quantity): correction is a stock-out with reason CORRECTION
-CALL sp_stock_out(@soy, 1000, 'CORRECTION', 'Miscounted by 1 L');            -- item total = 7000
+-- 3b. cups from 3 liters (3,000 ml) of milk
+SELECT p.product_name, ri.quantity_required AS ml_per_cup, FLOOR(3000 / ri.quantity_required) AS cups
+FROM recipe_ingredient ri JOIN product p ON p.product_id = ri.product_id
+WHERE ri.item_id = (SELECT item_id FROM inventory_item WHERE item_name = 'Fresh Milk')
+ORDER BY cups DESC, p.product_name;
 
--- 7. REJECTED: more than we have (7,000 ml left, asking for 100,000)
-CALL sp_stock_out(@soy, 100000, 'USED', 'Should fail');                       -- ERROR: insufficient stock
+-- 3c. cups of every drink we can still make, and what limits it
+SELECT * FROM v_cups_remaining;
 
--- 8. DELETE (discontinue) then REJECTED: discontinued items cannot move
-UPDATE inventory_item SET status = 'DISCONTINUED' WHERE item_id = @soy;
-CALL sp_stock_in(@soy, 5000, NULL, 'PURCHASE', 'Should fail');                -- ERROR: DISCONTINUED
-CALL sp_stock_out(@soy, 1000, 'USED', 'Should fail');                         -- ERROR: DISCONTINUED
--- (history is kept)
-SELECT COUNT(*) AS history_rows_kept FROM stock_transaction WHERE item_id = @soy;   -- 5
+-- 3d. low or out of stock
+SELECT item_name, quantity, unit, minimum_stock_level, deficit, stock_status FROM v_low_stock;
 
--- 9. SEEDED DEMO CASES: the prof's scenarios, one view each
-SELECT * FROM v_cups_remaining;       -- "cups from X liters" (milk: 15,000 ml / 200 ml = 75 Caffe Lattes)
-SELECT * FROM v_low_stock;            -- at/below minimum, incl. the item at zero
-SELECT * FROM v_expiring_batches;     -- expiring within 7 days + already expired
-SELECT * FROM v_restock_forecast;     -- what to reorder
-SELECT * FROM v_dashboard;            -- one-screen summary
+-- 3e. expiring or already expired
+SELECT batch_id, item_name, quantity_remaining, unit, expiration_date, days_remaining, expiry_status
+FROM v_expiring_batches;
 
--- 10. EXPIRED BATCHES ARE SKIPPED FOR 'USED' (use the seeded milk with an expired batch)
-SELECT batch_id, quantity_remaining, expiration_date FROM stock_batch
-WHERE item_id = (SELECT item_id FROM inventory_item WHERE item_name = 'Fresh Milk') ORDER BY expiration_date;
--- CALL sp_stock_out((SELECT item_id FROM inventory_item WHERE item_name = 'Fresh Milk'), 200, 'USED', 'Live demo');
--- -> takes from the earliest NON-expired batch; use reason 'EXPIRED' to write off the expired one.
+-- 3f. what to reorder
+SELECT item_name, current_quantity, minimum_stock_level, shortage, suggested_reorder_qty, priority
+FROM v_restock_forecast;
 
--- 11. INTEGRITY: item.quantity must equal its batch total (expect 0 rows)
+-- 3g. one-screen summary
+SELECT * FROM v_dashboard;
+
+-- ---------- 4. UPDATE (item details): Fresh Milk minimum 5 L -> 8 L ----------
+SELECT item_name, quantity_display, minimum_stock_level, stock_status FROM v_current_stock WHERE item_name = 'Fresh Milk';
+UPDATE inventory_item SET minimum_stock_level = 8000 WHERE item_name = 'Fresh Milk';
+SELECT item_name, quantity_display, minimum_stock_level, stock_status FROM v_current_stock WHERE item_name = 'Fresh Milk';
+
+-- ---------- 5. UPDATE (quantity) ----------
+-- 5a. stock out across batches (FEFO): 7,000 ml = 5,000 from the earlier batch + 2,000 from the next
+CALL sp_stock_out((SELECT item_id FROM inventory_item WHERE item_name = 'Soy Milk'), 7000, 'USED', 'Morning rush');
+ 
+SELECT i.item_name, b.batch_id, b.quantity_received, b.quantity_remaining, b.expiration_date
+FROM stock_batch b JOIN inventory_item i ON i.item_id = b.item_id
+WHERE i.item_name = 'Soy Milk' ORDER BY b.batch_id;
+
+-- 5b. correct a miscount: beans show 5.3 kg, the scale says 5 kg (stock out 300 g, reason CORRECTION)
+SELECT item_name, quantity, quantity_display FROM v_current_stock WHERE item_name = 'Espresso Beans';
+
+CALL sp_stock_out((SELECT item_id FROM inventory_item WHERE item_name = 'Espresso Beans'), 300,
+                  'CORRECTION', 'Recount: scale showed 5 kg');
+SELECT item_name, quantity, quantity_display FROM v_current_stock WHERE item_name = 'Espresso Beans';
+
+-- 5c. write off the expired Whipping Cream batch (reason EXPIRED may take expired stock)
+SELECT item_name, batch_id, quantity_remaining, expiration_date, batch_status
+FROM v_batch_inventory WHERE item_name = 'Whipping Cream' ORDER BY expiration_date;
+
+CALL sp_stock_out((SELECT item_id FROM inventory_item WHERE item_name = 'Whipping Cream'), 1200,
+                  'EXPIRED', 'Discarded: past expiration date');
+                  
+SELECT item_name, batch_id, quantity_remaining, expiration_date, batch_status
+FROM v_batch_inventory WHERE item_name = 'Whipping Cream' ORDER BY expiration_date;
+
+-- 5d. movement history of Soy Milk
+SELECT transaction_id, transaction_date, batch_id, transaction_type, quantity, reason, remarks
+FROM v_stock_history WHERE item_name = 'Soy Milk' ORDER BY transaction_id;
+
+-- ---------- 6. DELETE (discontinue): history is kept ----------
+UPDATE inventory_item SET status = 'DISCONTINUED' WHERE item_name = 'Soy Milk';
+SELECT item_name, quantity_display, status FROM v_current_stock WHERE item_name = 'Soy Milk';
+SELECT 'Soy Milk' AS item_name, COUNT(*) AS history_rows_kept FROM stock_transaction
+WHERE item_id = (SELECT item_id FROM inventory_item WHERE item_name = 'Soy Milk');
+
+-- ---------- 7. DELETE (permanent): an item entered by mistake ----------
+INSERT INTO inventory_item (category_id, unit_id, item_name, description, minimum_stock_level)
+VALUES ((SELECT category_id FROM category WHERE category_name = 'Packaging'),
+        (SELECT unit_id FROM unit WHERE abbreviation = 'pcs'),
+        'Test Item (Mistake)', 'Entered by mistake', 0);
+SELECT item_id, item_name FROM inventory_item WHERE item_name = 'Test Item (Mistake)';
+DELETE FROM inventory_item WHERE item_name = 'Test Item (Mistake)';
+SELECT 'Test Item (Mistake)' AS item_name, COUNT(*) AS rows_left FROM inventory_item WHERE item_name = 'Test Item (Mistake)';
+
+-- ---------- 8. CHECK: item totals agree with batches (expect no rows) ----------
 SELECT i.item_id, i.item_name, i.quantity, COALESCE(SUM(b.quantity_remaining), 0) AS batch_total
 FROM inventory_item i LEFT JOIN stock_batch b ON b.item_id = i.item_id
 GROUP BY i.item_id, i.item_name, i.quantity
